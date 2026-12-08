@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+**/.env
+
+# Local dev PostgreSQL & caches
+backend/.pgdata/
+.pytest_cache/
+**/__pycache__/
+*.pyc
+
+# Build artifacts
+backend/dist/
+frontend/dist/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*

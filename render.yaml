@@ -5,7 +5,7 @@ services:
     runtime: node
     plan: starter
     rootDir: backend
-    buildCommand: npm ci && npx prisma generate && npm run build
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build
     preDeployCommand: npx prisma migrate deploy
     startCommand: npm start
     healthCheckPath: /api/health
@@ -25,9 +25,9 @@ services:
       - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: FRONTEND_URL
-        sync: false
+        value: https://recoveriq-beige.vercel.app
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://recoveriq-beige.vercel.app
       - key: AI_SERVICE_URL
         fromService:
           type: web
@@ -55,9 +55,9 @@ services:
       - key: LLM_PROVIDER
         value: baseline
       - key: FRONTEND_URL
-        sync: false
+        value: https://recoveriq-beige.vercel.app
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://recoveriq-beige.vercel.app
 
   # 3. RecoverIQ Dedicated BullMQ Background Worker (Upstash Redis + Supabase PostgreSQL)
   - type: worker
@@ -65,7 +65,7 @@ services:
     runtime: node
     plan: starter
     rootDir: backend
-    buildCommand: npm ci && npx prisma generate && npm run build
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build
     startCommand: npm run start:worker
     envVars:
       - key: NODE_ENV

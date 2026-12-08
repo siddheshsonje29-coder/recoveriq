@@ -1,0 +1,87 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: recoveriq-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-recoveriq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-recoveriq_dev_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-recoveriq}
+    ports:
+      - '5432:5432'
+    volumes:
+      - recoveriq_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U recoveriq -d recoveriq']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: recoveriq-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - recoveriq_redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: recoveriq-ai
+    restart: unless-stopped
+    environment:
+      PORT: 8000
+      LLM_PROVIDER: ${LLM_PROVIDER:-baseline}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - '8000:8000'
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: recoveriq-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DATABASE_URL: postgresql://recoveriq:recoveriq_dev_pass@postgres:5432/recoveriq?schema=public
+      REDIS_URL: redis://redis:6379
+      REDIS_ENABLED: 'true'
+      AI_SERVICE_URL: http://ai-service:8000
+      FRONTEND_URL: http://localhost:5173
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-recoveriq_prod_access_secret_replace_me}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-recoveriq_prod_refresh_secret_replace_me}
+    ports:
+      - '4000:4000'
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: recoveriq-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - '5173:80'
+
+volumes:
+  recoveriq_pgdata:
+  recoveriq_redisdata:

@@ -12,6 +12,6 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-EXPOSE 4000
+EXPOSE 4010
 
-CMD ["sh", "-c", "npx prisma db push && npm start"]
+CMD ["sh", "-c", "npx prisma migrate deploy && npm start"]

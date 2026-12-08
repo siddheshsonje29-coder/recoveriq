@@ -6,16 +6,21 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const path_1 = __importDefault(require("path"));
 const pglite_1 = require("@electric-sql/pglite");
 const pglite_socket_1 = require("@electric-sql/pglite-socket");
+process.on('uncaughtException', (err) => {
+    if (err.code === 'ECONNRESET' || err.code === 'EPIPE') {
+        return;
+    }
+    console.error('[RecoverIQ Local PostgreSQL] Uncaught error:', err);
+});
 async function startLocalPostgres() {
     const dataDir = path_1.default.resolve(process.cwd(), '.pgdata');
     const db = new pglite_1.PGlite(dataDir);
     await db.waitReady;
-    // Ensure default database 'recoveriq' exists if client connects to it
     try {
         await db.exec('CREATE DATABASE recoveriq;');
     }
     catch {
-        // Already exists or PGlite single-DB mode ignores database name cleanly
+        // Already exists
     }
     const server = new pglite_socket_1.PGLiteSocketServer({
         db,

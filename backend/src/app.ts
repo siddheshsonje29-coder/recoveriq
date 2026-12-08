@@ -5,6 +5,8 @@ import compression from 'compression';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import { env } from './config/env';
+import { prisma } from './config/prisma';
+import { getQueueStatus } from './config/queue';
 import { errorHandler } from './utils/errors';
 import authRoutes from './routes/auth';
 import userRoutes from './routes/users';
@@ -23,13 +25,33 @@ import voiceRoutes from './routes/voice';
 import analyticsRoutes from './routes/analytics';
 import complianceRoutes from './routes/compliance';
 
+export function isOriginAllowed(origin?: string): boolean {
+  if (!origin) return true; // Server-to-server, curl, or mobile native requests
+  const normalized = origin.replace(/\/+$/, '');
+  if (env.allowedOrigins.includes('*') || env.allowedOrigins.includes(normalized)) {
+    return true;
+  }
+  if (env.nodeEnv !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized)) {
+    return true;
+  }
+  return false;
+}
+
 export function createApp() {
   const app = express();
+
+  // Required behind Render reverse proxy for accurate client IP & rate limiting
+  app.set('trust proxy', 1);
 
   app.use(helmet());
   app.use(
     cors({
-      origin: env.frontendUrl,
+      origin(origin, callback) {
+        if (isOriginAllowed(origin)) {
+          return callback(null, true);
+        }
+        return callback(new Error(`CORS blocked for origin: ${origin}`));
+      },
       credentials: true,
     })
   );
@@ -48,10 +70,52 @@ export function createApp() {
     legacyHeaders: false,
   });
 
-  app.get('/api/health', (_req, res) => {
-    res.json({
-      status: 'ok',
+  app.get('/api/health', async (_req, res) => {
+    let dbHealthy = false;
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbHealthy = true;
+    } catch {
+      dbHealthy = false;
+    }
+
+    const statusCode = dbHealthy ? 200 : 503;
+    res.status(statusCode).json({
+      status: dbHealthy ? 'ok' : 'degraded',
       service: 'recoveriq-backend',
+      database: dbHealthy ? 'connected' : 'disconnected',
+      queue: getQueueStatus(),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/health/deep', async (_req, res) => {
+    let dbHealthy = false;
+    let aiHealthy = false;
+
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbHealthy = true;
+    } catch {
+      dbHealthy = false;
+    }
+
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 3000);
+      const aiRes = await fetch(`${env.aiServiceUrl}/api/ai/health`, { signal: controller.signal });
+      clearTimeout(t);
+      aiHealthy = aiRes.ok;
+    } catch {
+      aiHealthy = false;
+    }
+
+    res.status(dbHealthy ? 200 : 503).json({
+      status: dbHealthy && aiHealthy ? 'ok' : 'degraded',
+      service: 'recoveriq-backend',
+      database: dbHealthy ? 'connected' : 'disconnected',
+      aiService: aiHealthy ? 'connected' : 'unreachable',
+      queue: getQueueStatus(),
       timestamp: new Date().toISOString(),
     });
   });

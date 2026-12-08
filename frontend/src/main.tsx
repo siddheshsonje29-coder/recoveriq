@@ -14,6 +14,10 @@ const queryClient = new QueryClient({
   },
 });
 
+if (import.meta.env.VITE_APP_NAME) {
+  document.title = `${import.meta.env.VITE_APP_NAME} — One Case. One Trail. Full Visibility.`;
+}
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => undefined);

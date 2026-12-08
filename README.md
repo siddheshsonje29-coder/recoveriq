@@ -88,8 +88,21 @@ npm test --prefix frontend
 
 ---
 
+## Production Deployment (Vercel + Render + Supabase + Upstash)
+
+RecoverIQ is configured for managed cloud deployment via:
+- **Vercel** (`frontend/vercel.json`): React + Vite + PWA frontend (`VITE_API_URL`, `VITE_SOCKET_URL`, `VITE_APP_NAME`)
+- **Render** (`render.yaml`): `recoveriq-backend` (Node Express + Socket.IO), `recoveriq-ai` (Python FastAPI), `recoveriq-worker` (BullMQ background worker)
+- **Supabase**: Managed PostgreSQL (`DATABASE_URL` pooled + `DIRECT_URL` direct for `npx prisma migrate deploy`)
+- **Upstash**: TLS Redis (`rediss://`) for BullMQ
+
+See [Deployment Guide](docs/deployment-guide.md) for complete setup instructions.
+
+---
+
 ## Documentation
 
+- [Deployment Guide (Vercel + Render + Supabase + Upstash)](docs/deployment-guide.md)
 - [System Architecture](docs/architecture.md)
 - [API Documentation](docs/api-documentation.md)
 - [Database Schema](docs/database-schema.md)

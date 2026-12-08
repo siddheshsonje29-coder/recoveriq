@@ -12,9 +12,9 @@ const app = (0, app_1.createApp)();
 const server = http_1.default.createServer(app);
 (0, sockets_1.initSocketServer)(server);
 (0, queue_1.initBackgroundQueues)(async (job) => {
-    console.info(`[Background Worker] Executed job ${job.type}:`, job.data);
+    console.info(`[Embedded Worker] Executed job ${job.type}:`, job.data);
 });
-server.listen(env_1.env.port, () => {
-    console.log(`[RecoverIQ Backend] API & Socket.IO server running on http://localhost:${env_1.env.port}`);
+server.listen(env_1.env.port, env_1.env.host, () => {
+    console.log(`[RecoverIQ Backend] API & Socket.IO server running on http://${env_1.env.host}:${env_1.env.port}`);
 });
 //# sourceMappingURL=server.js.map

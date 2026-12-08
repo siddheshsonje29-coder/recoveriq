@@ -32,6 +32,20 @@ export default function ImportDataPage() {
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadErrors = async (batchId: string) => {
+    try {
+      const res = await api.get(`/imports/${batchId}/errors`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `import_errors_${batchId.slice(0, 8)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Failed to download error report');
+    }
+  };
+
   const handleUpload = async () => {
     if (!file) return;
     setUploading(true);
@@ -116,12 +130,9 @@ export default function ImportDataPage() {
             </div>
             <div className="flex gap-2">
               {activeBatch.errors.length > 0 && (
-                <a
-                  href={`/api/imports/${activeBatch.batch.id}/errors`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#E2E8F0] hover:bg-slate-50"
-                >
+                <Button size="sm" variant="outline" onClick={() => handleDownloadErrors(activeBatch.batch.id)}>
                   <Download className="w-3.5 h-3.5" /> Error Report CSV
-                </a>
+                </Button>
               )}
               <Button variant="teal" disabled={activeBatch.batch.validRows === 0 || confirming} onClick={handleConfirmImport}>
                 <CheckCircle2 className="w-4 h-4" /> {confirming ? 'Importing...' : 'Confirm Import & Run AI Risk'}

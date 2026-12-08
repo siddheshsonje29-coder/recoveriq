@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.isOriginAllowed = isOriginAllowed;
 exports.createApp = createApp;
 const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
@@ -11,6 +12,8 @@ const compression_1 = __importDefault(require("compression"));
 const morgan_1 = __importDefault(require("morgan"));
 const express_rate_limit_1 = __importDefault(require("express-rate-limit"));
 const env_1 = require("./config/env");
+const prisma_1 = require("./config/prisma");
+const queue_1 = require("./config/queue");
 const errors_1 = require("./utils/errors");
 const auth_1 = __importDefault(require("./routes/auth"));
 const users_1 = __importDefault(require("./routes/users"));
@@ -28,11 +31,30 @@ const communications_1 = __importDefault(require("./routes/communications"));
 const voice_1 = __importDefault(require("./routes/voice"));
 const analytics_1 = __importDefault(require("./routes/analytics"));
 const compliance_1 = __importDefault(require("./routes/compliance"));
+function isOriginAllowed(origin) {
+    if (!origin)
+        return true; // Server-to-server, curl, or mobile native requests
+    const normalized = origin.replace(/\/+$/, '');
+    if (env_1.env.allowedOrigins.includes('*') || env_1.env.allowedOrigins.includes(normalized)) {
+        return true;
+    }
+    if (env_1.env.nodeEnv !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized)) {
+        return true;
+    }
+    return false;
+}
 function createApp() {
     const app = (0, express_1.default)();
+    // Required behind Render reverse proxy for accurate client IP & rate limiting
+    app.set('trust proxy', 1);
     app.use((0, helmet_1.default)());
     app.use((0, cors_1.default)({
-        origin: env_1.env.frontendUrl,
+        origin(origin, callback) {
+            if (isOriginAllowed(origin)) {
+                return callback(null, true);
+            }
+            return callback(new Error(`CORS blocked for origin: ${origin}`));
+        },
         credentials: true,
     }));
     app.use((0, compression_1.default)());
@@ -47,10 +69,50 @@ function createApp() {
         standardHeaders: true,
         legacyHeaders: false,
     });
-    app.get('/api/health', (_req, res) => {
-        res.json({
-            status: 'ok',
+    app.get('/api/health', async (_req, res) => {
+        let dbHealthy = false;
+        try {
+            await prisma_1.prisma.$queryRaw `SELECT 1`;
+            dbHealthy = true;
+        }
+        catch {
+            dbHealthy = false;
+        }
+        const statusCode = dbHealthy ? 200 : 503;
+        res.status(statusCode).json({
+            status: dbHealthy ? 'ok' : 'degraded',
             service: 'recoveriq-backend',
+            database: dbHealthy ? 'connected' : 'disconnected',
+            queue: (0, queue_1.getQueueStatus)(),
+            timestamp: new Date().toISOString(),
+        });
+    });
+    app.get('/api/health/deep', async (_req, res) => {
+        let dbHealthy = false;
+        let aiHealthy = false;
+        try {
+            await prisma_1.prisma.$queryRaw `SELECT 1`;
+            dbHealthy = true;
+        }
+        catch {
+            dbHealthy = false;
+        }
+        try {
+            const controller = new AbortController();
+            const t = setTimeout(() => controller.abort(), 3000);
+            const aiRes = await fetch(`${env_1.env.aiServiceUrl}/api/ai/health`, { signal: controller.signal });
+            clearTimeout(t);
+            aiHealthy = aiRes.ok;
+        }
+        catch {
+            aiHealthy = false;
+        }
+        res.status(dbHealthy ? 200 : 503).json({
+            status: dbHealthy && aiHealthy ? 'ok' : 'degraded',
+            service: 'recoveriq-backend',
+            database: dbHealthy ? 'connected' : 'disconnected',
+            aiService: aiHealthy ? 'connected' : 'unreachable',
+            queue: (0, queue_1.getQueueStatus)(),
             timestamp: new Date().toISOString(),
         });
     });

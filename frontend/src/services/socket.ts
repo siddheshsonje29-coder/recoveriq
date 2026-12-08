@@ -3,13 +3,21 @@ import { useAuthStore } from '../store/authStore';
 
 let socket: Socket | null = null;
 
+function resolveSocketUrl(): string {
+  const explicit = (import.meta.env.VITE_SOCKET_URL || '').trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+  const apiUrl = (import.meta.env.VITE_API_URL || '').trim();
+  if (apiUrl) return apiUrl.replace(/\/+$/, '').replace(/\/api$/, '');
+  return '';
+}
+
 export function connectSocket(onEvent: (event: string, payload: Record<string, unknown>) => void) {
   const token = useAuthStore.getState().accessToken;
   if (!token) return null;
 
   if (socket && socket.connected) return socket;
 
-  const url = import.meta.env.VITE_SOCKET_URL || '';
+  const url = resolveSocketUrl();
   socket = io(url, {
     auth: { token },
     transports: ['websocket', 'polling'],

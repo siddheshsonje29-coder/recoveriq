@@ -4,12 +4,17 @@ exports.initSocketServer = initSocketServer;
 exports.emitScopedEvent = emitScopedEvent;
 const socket_io_1 = require("socket.io");
 const jwt_1 = require("../utils/jwt");
-const env_1 = require("../config/env");
+const app_1 = require("../app");
 let io = null;
 function initSocketServer(httpServer) {
     io = new socket_io_1.Server(httpServer, {
         cors: {
-            origin: env_1.env.frontendUrl,
+            origin(origin, callback) {
+                if ((0, app_1.isOriginAllowed)(origin)) {
+                    return callback(null, true);
+                }
+                return callback(new Error(`Socket CORS blocked for origin: ${origin}`));
+            },
             credentials: true,
         },
     });

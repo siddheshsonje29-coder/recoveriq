@@ -7,6 +7,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://recoveriq-1.onrender.com/api/:path*"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
     }
   ]
 }

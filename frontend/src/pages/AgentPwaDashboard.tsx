@@ -20,7 +20,7 @@ import {
   queueOfflineAction,
   saveCachedCases,
 } from '../utils/offlineDb';
-import { Badge, Button, Card, Input, Modal, PageHeader, StatCard } from '../components/ui';
+import { Badge, Button, Card, Input, Modal, PageHeader, Skeleton, StatCard } from '../components/ui';
 import { formatEnumLabel, formatINR, getRiskBadgeTone, getStatusBadgeTone } from '../utils/format';
 
 interface AssignedCase {
@@ -82,18 +82,28 @@ export default function AgentPwaDashboard() {
     };
   }, []);
 
-  const { data: casesData } = useQuery({
+  const {
+    data: casesData,
+    isLoading: casesLoading,
+    isError: casesError,
+    refetch: refetchCases,
+  } = useQuery({
     queryKey: ['cases', 'agent-pwa'],
     enabled: isOnline,
     queryFn: async () => {
-      const { data } = await api.get('/cases');
+      const { data } = await api.get('/cases', { params: { pageSize: 100 } });
       await saveCachedCases(data.cases || []);
       setCachedCases(data.cases || []);
       return data;
     },
   });
 
-  const { data: perfData } = useQuery({
+  const {
+    data: perfData,
+    isLoading: perfLoading,
+    isError: perfError,
+    refetch: refetchPerf,
+  } = useQuery({
     queryKey: ['agent-performance-me'],
     enabled: isOnline,
     queryFn: async () => (await api.get('/agents/me/performance')).data,
@@ -313,12 +323,34 @@ export default function AgentPwaDashboard() {
       )}
 
       {/* Agent Home KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard title="Assigned Cases" value={cases.length} icon={Navigation} accent="indigo" />
-        <StatCard title="Completed Visits" value={perf.visitsCompleted ?? 0} icon={CheckCircle2} accent="green" />
-        <StatCard title="Pending Visits" value={perf.pendingVisits ?? 0} icon={MapPin} accent="amber" />
-        <StatCard title="Assigned Overdue" value={formatINR(totalAssignedAmount)} icon={CreditCard} accent="teal" />
-      </div>
+      {isOnline && (casesError || perfError) && (
+        <Card className="p-4 border-red-200 bg-red-50/50 flex items-center justify-between gap-3 text-xs text-red-700">
+          <span>Failed to fetch latest assigned cases or performance metrics from server.</span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              refetchCases();
+              refetchPerf();
+            }}
+          >
+            Retry
+          </Button>
+        </Card>
+      )}
+
+      {isOnline && (casesLoading || perfLoading) && cases.length === 0 ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <StatCard title="Assigned Cases" value={perf.casesAssigned ?? cases.length} icon={Navigation} accent="indigo" />
+          <StatCard title="Completed Visits" value={perf.visitsCompleted ?? 0} icon={CheckCircle2} accent="green" />
+          <StatCard title="Pending Visits" value={perf.pendingVisits ?? 0} icon={MapPin} accent="amber" />
+          <StatCard title="Assigned Overdue" value={formatINR(totalAssignedAmount)} icon={CreditCard} accent="teal" />
+        </div>
+      )}
 
       {/* Mobile-First Case Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

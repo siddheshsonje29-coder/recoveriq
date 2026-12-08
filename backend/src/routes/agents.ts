@@ -75,6 +75,11 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
     formatted.sort((a, b) => b.recoveredAmount - a.recoveredAmount);
     return res.json({ agents: formatted });
   } catch (err) {
+    console.error('[Agents:Performance] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -132,6 +137,11 @@ router.post('/', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVEL2_MANAG
 
     return res.status(201).json({ agent: created });
   } catch (err) {
+    console.error('[Agents:Performance] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -161,6 +171,11 @@ router.patch('/:id', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVEL2_M
 
     return res.json({ profile });
   } catch (err) {
+    console.error('[Agents:Performance] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -172,15 +187,27 @@ router.get('/:id/performance', async (req: AuthenticatedRequest, res, next) => {
       throw new AppError('Agents may only view their own performance metrics', 403);
     }
 
-    const [cases, visits, promises, payments, profile] = await Promise.all([
-      prisma.recoveryCase.findMany({ where: { assignedAgentId: agentId } }),
-      prisma.fieldVisit.findMany({ where: { agentId }, orderBy: { createdAt: 'desc' } }),
-      prisma.promiseToPay.findMany({ where: { recordedById: agentId } }),
-      prisma.payment.findMany({
-        where: { recoveryCase: { assignedAgentId: agentId }, status: 'SUCCESSFUL' },
-      }),
-      prisma.agentProfile.findUnique({ where: { userId: agentId } }),
-    ]);
+    const cases = await prisma.recoveryCase.findMany({
+      where: {
+        assignedAgentId: agentId,
+        organizationId: req.user!.organizationId,
+        deletedAt: null,
+      },
+    });
+    const visits = await prisma.fieldVisit.findMany({
+      where: { agentId, recoveryCase: { organizationId: req.user!.organizationId } },
+      orderBy: { createdAt: 'desc' },
+    });
+    const promises = await prisma.promiseToPay.findMany({
+      where: { recordedById: agentId, customer: { organizationId: req.user!.organizationId } },
+    });
+    const payments = await prisma.payment.findMany({
+      where: {
+        recoveryCase: { assignedAgentId: agentId, organizationId: req.user!.organizationId },
+        status: 'SUCCESSFUL',
+      },
+    });
+    const profile = await prisma.agentProfile.findUnique({ where: { userId: agentId } });
 
     const recoveredAmount = payments.reduce((sum, p) => sum + Number(p.amount), 0);
     const fulfilledPromises = promises.filter((p) => p.status === 'FULFILLED').length;
@@ -201,6 +228,11 @@ router.get('/:id/performance', async (req: AuthenticatedRequest, res, next) => {
       recentVisits: visits.slice(0, 10),
     });
   } catch (err) {
+    console.error('[Agents:Performance] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });

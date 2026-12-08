@@ -52,25 +52,23 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
       where.recoveryCases = { some: { status: status as never } };
     }
 
-    const [total, customers] = await Promise.all([
-      prisma.customer.count({ where }),
-      prisma.customer.findMany({
-        where,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        orderBy: { createdAt: 'desc' },
-        include: {
-          loanAccounts: { take: 1, orderBy: { createdAt: 'desc' } },
-          riskAssessments: { take: 1, orderBy: { assessedAt: 'desc' } },
-          recoveryCases: {
-            take: 1,
-            orderBy: { createdAt: 'desc' },
-            include: { assignedAgent: { select: { id: true, fullName: true } } },
-          },
-          communications: { take: 1, orderBy: { createdAt: 'desc' } },
+    const total = await prisma.customer.count({ where });
+    const customers = await prisma.customer.findMany({
+      where,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        loanAccounts: { take: 1, orderBy: { createdAt: 'desc' } },
+        riskAssessments: { take: 1, orderBy: { assessedAt: 'desc' } },
+        recoveryCases: {
+          take: 1,
+          orderBy: { createdAt: 'desc' },
+          include: { assignedAgent: { select: { id: true, fullName: true } } },
         },
-      }),
-    ]);
+        communications: { take: 1, orderBy: { createdAt: 'desc' } },
+      },
+    });
 
     return res.json({
       total,
@@ -109,6 +107,11 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
       }),
     });
   } catch (err) {
+    console.error('[Customers:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -253,6 +256,11 @@ router.post('/', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVEL2_MANAG
 
     return res.status(201).json({ customer, loan, recoveryCase, risk });
   } catch (err) {
+    console.error('[Customers:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -304,6 +312,11 @@ router.get('/:id', async (req: AuthenticatedRequest, res, next) => {
 
     return res.json({ customer, auditLogs });
   } catch (err) {
+    console.error('[Customers:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -339,6 +352,11 @@ router.patch('/:id', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVEL2_M
 
     return res.json({ customer: updated });
   } catch (err) {
+    console.error('[Customers:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });

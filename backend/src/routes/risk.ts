@@ -127,23 +127,29 @@ router.post('/bulk-assess', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'L
 
 router.get('/models/overview', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVEL2_MANAGER'), async (req: AuthenticatedRequest, res, next) => {
   try {
-    const [models, overrides] = await Promise.all([
-      prisma.modelVersion.findMany({
-        include: { evaluations: { orderBy: { evaluatedAt: 'desc' }, take: 5 } },
-        orderBy: { deployedAt: 'desc' },
-      }),
-      prisma.riskAssessment.findMany({
-        where: { humanOverrideCategory: { not: null } },
-        include: {
-          customer: { select: { fullName: true, externalCustomerId: true } },
-          reviewedBy: { select: { fullName: true } },
-        },
-        orderBy: { reviewedAt: 'desc' },
-        take: 25,
-      }),
-    ]);
+    const models = await prisma.modelVersion.findMany({
+      include: { evaluations: { orderBy: { evaluatedAt: 'desc' }, take: 5 } },
+      orderBy: { deployedAt: 'desc' },
+    });
+    const overrides = await prisma.riskAssessment.findMany({
+      where: {
+        humanOverrideCategory: { not: null },
+        customer: { organizationId: req.user!.organizationId },
+      },
+      include: {
+        customer: { select: { fullName: true, externalCustomerId: true } },
+        reviewedBy: { select: { fullName: true } },
+      },
+      orderBy: { reviewedAt: 'desc' },
+      take: 25,
+    });
     return res.json({ models, overrides });
   } catch (err) {
+    console.error('[Risk:ModelsOverview] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });

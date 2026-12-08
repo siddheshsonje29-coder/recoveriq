@@ -16,66 +16,64 @@ router.get('/executive', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVE
     const customerWhere: Record<string, unknown> = { organizationId: orgId, deletedAt: null };
     if (cityFilter) customerWhere.city = { equals: cityFilter, mode: 'insensitive' };
 
-    const [loans, cases, payments, promises, agents, assessments, violations, recentAudits] = await Promise.all([
-      prisma.loanAccount.findMany({
-        where: {
-          organizationId: orgId,
-          deletedAt: null,
-          ...(loanTypeFilter ? { loanType: loanTypeFilter } : {}),
-          customer: customerWhere,
+    const loans = await prisma.loanAccount.findMany({
+      where: {
+        organizationId: orgId,
+        deletedAt: null,
+        ...(loanTypeFilter ? { loanType: loanTypeFilter } : {}),
+        customer: customerWhere,
+      },
+      include: {
+        customer: { select: { city: true, state: true, fullName: true } },
+        branch: { include: { region: true } },
+      },
+    });
+    const cases = await prisma.recoveryCase.findMany({
+      where: {
+        organizationId: orgId,
+        deletedAt: null,
+        customer: customerWhere,
+        ...(riskFilter ? { riskAssessments: { some: { riskCategory: riskFilter as never } } } : {}),
+      },
+      include: {
+        customer: { select: { fullName: true, city: true, state: true } },
+        loanAccount: { select: { outstandingAmount: true, overdueAmount: true, dpd: true, loanType: true } },
+        assignedAgent: { select: { id: true, fullName: true } },
+        riskAssessments: { take: 1, orderBy: { assessedAt: 'desc' } },
+      },
+    });
+    const payments = await prisma.payment.findMany({
+      where: { customer: { organizationId: orgId }, status: 'SUCCESSFUL' },
+      include: { recoveryCase: { select: { selectedChannel: true } } },
+      orderBy: { verifiedAt: 'asc' },
+    });
+    const promises = await prisma.promiseToPay.findMany({
+      where: { customer: { organizationId: orgId } },
+    });
+    const agents = await prisma.user.findMany({
+      where: { organizationId: orgId, role: { key: 'FIELD_AGENT' }, isActive: true },
+      include: {
+        agentProfile: true,
+        assignedCases: {
+          include: { payments: { where: { status: 'SUCCESSFUL' } } },
         },
-        include: {
-          customer: { select: { city: true, state: true, fullName: true } },
-          branch: { include: { region: true } },
-        },
-      }),
-      prisma.recoveryCase.findMany({
-        where: {
-          organizationId: orgId,
-          deletedAt: null,
-          customer: customerWhere,
-          ...(riskFilter ? { riskAssessments: { some: { riskCategory: riskFilter as never } } } : {}),
-        },
-        include: {
-          customer: { select: { fullName: true, city: true, state: true } },
-          loanAccount: { select: { outstandingAmount: true, overdueAmount: true, dpd: true, loanType: true } },
-          assignedAgent: { select: { id: true, fullName: true } },
-          riskAssessments: { take: 1, orderBy: { assessedAt: 'desc' } },
-        },
-      }),
-      prisma.payment.findMany({
-        where: { customer: { organizationId: orgId }, status: 'SUCCESSFUL' },
-        include: { recoveryCase: { select: { selectedChannel: true } } },
-        orderBy: { verifiedAt: 'asc' },
-      }),
-      prisma.promiseToPay.findMany({
-        where: { customer: { organizationId: orgId } },
-      }),
-      prisma.user.findMany({
-        where: { organizationId: orgId, role: { key: 'FIELD_AGENT' }, isActive: true },
-        include: {
-          agentProfile: true,
-          assignedCases: {
-            include: { payments: { where: { status: 'SUCCESSFUL' } } },
-          },
-        },
-      }),
-      prisma.riskAssessment.findMany({
-        where: { customer: { organizationId: orgId } },
-        orderBy: { assessedAt: 'desc' },
-      }),
-      prisma.complianceViolation.findMany({
-        where: { policy: { organizationId: orgId } },
-        include: { policy: { select: { name: true, code: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-      prisma.auditLog.findMany({
-        where: { organizationId: orgId },
-        orderBy: { createdAt: 'desc' },
-        take: 12,
-      }),
-    ]);
+      },
+    });
+    const assessments = await prisma.riskAssessment.findMany({
+      where: { customer: { organizationId: orgId } },
+      orderBy: { assessedAt: 'desc' },
+    });
+    const violations = await prisma.complianceViolation.findMany({
+      where: { policy: { organizationId: orgId } },
+      include: { policy: { select: { name: true, code: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    });
+    const recentAudits = await prisma.auditLog.findMany({
+      where: { organizationId: orgId },
+      orderBy: { createdAt: 'desc' },
+      take: 12,
+    });
 
     const filteredLoans = regionFilter
       ? loans.filter((l) => l.branch?.region?.code === regionFilter || l.branch?.region?.name === regionFilter)
@@ -227,6 +225,11 @@ router.get('/executive', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVE
       ],
     });
   } catch (err) {
+    console.error('[Analytics:Executive] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -234,36 +237,34 @@ router.get('/executive', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVE
 router.get('/manager', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVEL2_MANAGER'), async (req: AuthenticatedRequest, res, next) => {
   try {
     const orgId = req.user!.organizationId;
-    const [cases, brokenPromises, paymentQueue, agents, escalations] = await Promise.all([
-      prisma.recoveryCase.findMany({
-        where: { organizationId: orgId, deletedAt: null },
-        include: { riskAssessments: { take: 1, orderBy: { assessedAt: 'desc' } } },
-      }),
-      prisma.promiseToPay.findMany({
-        where: { customer: { organizationId: orgId }, status: 'BROKEN' },
-        include: { customer: { select: { fullName: true } }, loanAccount: { select: { loanAccountNumber: true } } },
-        take: 15,
-      }),
-      prisma.payment.findMany({
-        where: {
-          customer: { organizationId: orgId },
-          status: { in: ['INITIATED', 'PENDING', 'RECONCILIATION_REQUIRED'] },
-        },
-        include: { customer: { select: { fullName: true } }, loanAccount: { select: { loanAccountNumber: true } } },
-        take: 15,
-      }),
-      prisma.user.findMany({
-        where: { organizationId: orgId, role: { key: 'FIELD_AGENT' } },
-        include: { agentProfile: true },
-      }),
-      prisma.escalation.findMany({
-        where: { recoveryCase: { organizationId: orgId }, status: 'OPEN' },
-        include: {
-          recoveryCase: { include: { customer: { select: { fullName: true } } } },
-          raisedBy: { select: { fullName: true } },
-        },
-      }),
-    ]);
+    const cases = await prisma.recoveryCase.findMany({
+      where: { organizationId: orgId, deletedAt: null },
+      include: { riskAssessments: { take: 1, orderBy: { assessedAt: 'desc' } } },
+    });
+    const brokenPromises = await prisma.promiseToPay.findMany({
+      where: { customer: { organizationId: orgId }, status: 'BROKEN' },
+      include: { customer: { select: { fullName: true } }, loanAccount: { select: { loanAccountNumber: true } } },
+      take: 15,
+    });
+    const paymentQueue = await prisma.payment.findMany({
+      where: {
+        customer: { organizationId: orgId },
+        status: { in: ['INITIATED', 'PENDING', 'RECONCILIATION_REQUIRED'] },
+      },
+      include: { customer: { select: { fullName: true } }, loanAccount: { select: { loanAccountNumber: true } } },
+      take: 15,
+    });
+    const agents = await prisma.user.findMany({
+      where: { organizationId: orgId, role: { key: 'FIELD_AGENT' } },
+      include: { agentProfile: true },
+    });
+    const escalations = await prisma.escalation.findMany({
+      where: { recoveryCase: { organizationId: orgId }, status: 'OPEN' },
+      include: {
+        recoveryCase: { include: { customer: { select: { fullName: true } } } },
+        raisedBy: { select: { fullName: true } },
+      },
+    });
 
     return res.json({
       kpis: {
@@ -288,6 +289,11 @@ router.get('/manager', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVEL2
       escalations,
     });
   } catch (err) {
+    console.error('[Analytics:Manager] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -331,6 +337,11 @@ router.get('/sentiment', async (req: AuthenticatedRequest, res, next) => {
       })),
     });
   } catch (err) {
+    console.error('[Analytics:Manager] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -365,6 +376,11 @@ router.get('/regions', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVEL2
 
     return res.json({ regions: Array.from(byCity.values()) });
   } catch (err) {
+    console.error('[Analytics:Manager] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -414,6 +430,11 @@ router.get('/agents', async (req: AuthenticatedRequest, res, next) => {
 
     return res.json({ leaderboard });
   } catch (err) {
+    console.error('[Analytics:Manager] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });

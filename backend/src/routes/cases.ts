@@ -46,24 +46,22 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
       ];
     }
 
-    const [total, cases] = await Promise.all([
-      prisma.recoveryCase.count({ where }),
-      prisma.recoveryCase.findMany({
-        where,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        orderBy: [{ updatedAt: 'desc' }],
-        include: {
-          customer: true,
-          loanAccount: true,
-          assignedAgent: { select: { id: true, fullName: true, email: true, phone: true } },
-          assignedManager: { select: { id: true, fullName: true } },
-          riskAssessments: { take: 1, orderBy: { assessedAt: 'desc' } },
-          fieldVisits: { take: 1, orderBy: { createdAt: 'desc' } },
-          promises: { take: 1, orderBy: { createdAt: 'desc' } },
-        },
-      }),
-    ]);
+    const total = await prisma.recoveryCase.count({ where });
+    const cases = await prisma.recoveryCase.findMany({
+      where,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      orderBy: [{ updatedAt: 'desc' }],
+      include: {
+        customer: true,
+        loanAccount: true,
+        assignedAgent: { select: { id: true, fullName: true, email: true, phone: true } },
+        assignedManager: { select: { id: true, fullName: true } },
+        riskAssessments: { take: 1, orderBy: { assessedAt: 'desc' } },
+        fieldVisits: { take: 1, orderBy: { createdAt: 'desc' } },
+        promises: { take: 1, orderBy: { createdAt: 'desc' } },
+      },
+    });
 
     return res.json({
       total,
@@ -84,6 +82,11 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
       })),
     });
   } catch (err) {
+    console.error('[Cases:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -131,6 +134,11 @@ router.post('/', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LEVEL2_MANAG
 
     return res.status(201).json({ recoveryCase: recCase });
   } catch (err) {
+    console.error('[Cases:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -169,6 +177,11 @@ router.get('/:id', async (req: AuthenticatedRequest, res, next) => {
 
     return res.json({ recoveryCase: recCase });
   } catch (err) {
+    console.error('[Cases:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -236,6 +249,11 @@ router.patch('/:id', async (req: AuthenticatedRequest, res, next) => {
 
     return res.json({ recoveryCase: updated });
   } catch (err) {
+    console.error('[Cases:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -352,6 +370,11 @@ router.post('/:id/assign', requireRoles('EXECUTIVE_ADMIN', 'LEVEL1_MANAGER', 'LE
 
     return res.json({ message: `Case assigned to ${agentUser.fullName}`, agentId: targetAgentId, agentName: agentUser.fullName });
   } catch (err) {
+    console.error('[Cases:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -416,6 +439,11 @@ router.post('/:id/escalate', async (req: AuthenticatedRequest, res, next) => {
 
     return res.status(201).json({ escalation });
   } catch (err) {
+    console.error('[Cases:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -457,6 +485,11 @@ router.post('/:id/escalations/:escId/review', requireRoles('EXECUTIVE_ADMIN', 'L
 
     return res.json({ escalation });
   } catch (err) {
+    console.error('[Cases:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });
@@ -561,6 +594,11 @@ router.get('/:id/timeline', async (req: AuthenticatedRequest, res, next) => {
     events.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
     return res.json({ timeline: events });
   } catch (err) {
+    console.error('[Cases:List] Query failed:', {
+      organizationId: req.user?.organizationId,
+      role: req.user?.role,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    });
     return next(err);
   }
 });

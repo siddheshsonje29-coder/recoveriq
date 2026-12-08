@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
 
 const app = createApp();
 
 describe('RecoverIQ End-to-End 20-Step Demonstration Workflow', () => {
+  beforeAll(() => {
+    // Run daytime field-visit workflow at 11:00 IST (05:30 UTC) within permitted 08:00-19:00 IST window
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-08T05:30:00Z'));
+  });
+
+  afterAll(() => {
+    vi.useRealTimers();
+  });
   it('executes intake -> risk -> routing -> voice PTP -> GPS visit -> signed test payment -> executive audit', async () => {
     // 1. Level-2 Manager logs in
     const mgrLogin = await request(app)

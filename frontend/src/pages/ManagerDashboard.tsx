@@ -22,7 +22,7 @@ export default function ManagerDashboard() {
   const [reviewModal, setReviewModal] = useState<{ caseId: string; escId: string; reason: string } | null>(null);
   const [resolutionNote, setResolutionNote] = useState('Reviewed by manager; approved controlled outreach plan.');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['manager-analytics'],
     queryFn: async () => (await api.get('/analytics/manager')).data,
   });
@@ -62,6 +62,21 @@ export default function ManagerDashboard() {
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)}
         </div>
       </div>
+    );
+  }
+
+  if (isError) {
+    const errMsg =
+      (error as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+      'Unable to load manager operations data.';
+    return (
+      <Card className="p-6 border-red-200 bg-red-50/50 space-y-3">
+        <div className="flex items-center gap-2 text-red-700 font-semibold text-sm">
+          <AlertCircle className="w-4 h-4" /> Failed to load Manager Dashboard
+        </div>
+        <p className="text-xs text-red-600">{errMsg}</p>
+        <Button size="sm" variant="outline" onClick={() => refetch()}>Retry</Button>
+      </Card>
     );
   }
 

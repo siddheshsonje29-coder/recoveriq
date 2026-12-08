@@ -55,7 +55,7 @@ export default function ExecutiveDashboard() {
   const [loanType, setLoanType] = useState('');
   const [riskCategory, setRiskCategory] = useState('');
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['executive-analytics', region, city, loanType, riskCategory],
     queryFn: async () => {
       const { data } = await api.get('/analytics/executive', {
@@ -84,6 +84,21 @@ export default function ExecutiveDashboard() {
           <Skeleton className="h-72" />
         </div>
       </div>
+    );
+  }
+
+  if (isError) {
+    const errMsg =
+      (error as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+      'Unable to load executive portfolio analytics.';
+    return (
+      <Card className="p-6 border-red-200 bg-red-50/50 space-y-3">
+        <div className="flex items-center gap-2 text-red-700 font-semibold text-sm">
+          <AlertTriangle className="w-4 h-4" /> Failed to load Executive Dashboard
+        </div>
+        <p className="text-xs text-red-600">{errMsg}</p>
+        <Button size="sm" variant="outline" onClick={() => refetch()}>Retry</Button>
+      </Card>
     );
   }
 
